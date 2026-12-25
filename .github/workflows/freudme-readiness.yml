@@ -1,0 +1,34 @@
+name: FreudMe backend readiness
+on:
+  push:
+    branches: [espx-freudme-android-20261225]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: espelho-web-build
+          run-id: 51831332808
+          github-token: ${{ github.token }}
+          path: approved-web
+      - name: Inspect approved build
+        run: |
+          test -f approved-web/public/index.html
+          test -f approved-web/index.js
+      - name: Probe documented production origins
+        shell: bash
+        run: |
+          set -uo pipefail
+          for origin in https://www.espelhoai.com.br https://descubraeu-c4seynyh.manus.space; do
+            echo "Checking $origin"
+            curl --proto '=https' --max-time 20 -sS -o /tmp/freud-home -w 'HTTP %{http_code}\n' "$origin/" || continue
+            curl --proto '=https' --max-time 20 -sS -o /tmp/freud-api -w 'API HTTP %{http_code}\n' "$origin/api/trpc/auth.me" || continue
+            python -c 'import json; d=json.load(open("/tmp/freud-api")); assert isinstance(d,dict) and "result" in d' && echo "API response verified" && exit 0
+          done
+          exit 1
